@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
 # devContainer — replicates the host dev environment (zsh + oh-my-zsh + the
-# interdotensional theme pipeline, tmux + interdimux, neovim, and the toolchains
-# behind the LSP servers the nvim config configures).
+# interdotensional theme pipeline, tmux + interdimux, Rex remote host server,
+# neovim, and the toolchains behind the LSP servers the nvim config configures).
 #
 # BUILD (BuildKit/buildx required — TARGETARCH and heredocs):
 #   cd /opt/scripts/devcontainer
@@ -96,10 +96,10 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes /usr/bin/man \
     bat \
     zoxide \
     at \
-    clangd-18 \
+    clangd-20 \
     && ln -sf /usr/bin/batcat /usr/local/bin/bat \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
-    && ln -sf /usr/bin/clangd-18 /usr/local/bin/clangd \
+    && ln -sf /usr/bin/clangd-20 /usr/local/bin/clangd \
     && rm -rf /var/lib/apt/lists/*
 
 # --- 2. Neovim ----------------------------------------------------------------
@@ -107,7 +107,7 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes /usr/bin/man \
 # so >= 0.11 is a hard floor. Every download below uses `curl -f`: without it a
 # 404 body is written to the tarball and `tar` fails with a misleading error.
 ARG TARGETARCH
-ARG NVIM_VERSION=v0.12.4
+ARG NVIM_VERSION=v0.12.7
 RUN set -eux; \
     case "$TARGETARCH" in \
       amd64) A=x86_64 ;; \
@@ -126,7 +126,7 @@ RUN set -eux; \
 # ~/.tmux.conf uses `new-pane`, which is 3.7+. The version is pinned rather than
 # resolved through api.github.com — that API rate-limits at 60 req/h/IP and a
 # throttled response used to yield a `tmux-null.tar.gz` mid-build failure.
-ARG TMUX_VERSION=3.7b
+ARG TMUX_VERSION=3.8
 RUN set -eux; \
     curl -fsSL -o /tmp/tmux.tar.gz \
       "https://github.com/tmux/tmux/releases/download/${TMUX_VERSION}/tmux-${TMUX_VERSION}.tar.gz"; \
@@ -142,7 +142,7 @@ RUN set -eux; \
 # Not from apt: noble ships 0.44, interdimux needs >= 0.74 (it degrades silently
 # below that) and `fzf --zsh` needs >= 0.48. fzf-tmux is not in the release
 # archive but tmux-fuzzback shells out to it by name.
-ARG FZF_VERSION=0.74.2
+ARG FZF_VERSION=0.75.0
 RUN set -eux; \
     curl -fsSL "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${TARGETARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin fzf; \
@@ -155,7 +155,7 @@ RUN set -eux; \
 # nvim-treesitter's `main` branch shells out to `tree-sitter generate|build` for
 # every parser and enforces a minimum version; without it there is no syntax
 # highlighting at all. apt's 0.20.8 is below the floor.
-ARG TS_CLI_VERSION=v0.26.11
+ARG TS_CLI_VERSION=v0.27.2
 RUN set -eux; \
     case "$TARGETARCH" in amd64) A=x64 ;; arm64) A=arm64 ;; esac; \
     curl -fsSL -o /tmp/ts.gz \
@@ -167,7 +167,7 @@ RUN set -eux; \
 # --- 6. lua-language-server ---------------------------------------------------
 # lsp.lua configures lua_ls; there is no apt package. Needed to edit this very
 # nvim config from inside the container.
-ARG LUALS_VERSION=3.18.2
+ARG LUALS_VERSION=3.19.2
 RUN set -eux; \
     case "$TARGETARCH" in amd64) A=x64 ;; arm64) A=arm64 ;; esac; \
     mkdir -p /opt/lua-language-server; \
@@ -222,7 +222,7 @@ ENV HOME=/home/$USERNAME
 ENV PYENV_ROOT="$HOME/.pyenv"
 # This PATH is what `docker exec <c> <cmd>` and the RUN steps below see; the
 # interactive shell rebuilds it from the dotfiles repo's zsh/{zshenv,zshrc}.
-ENV PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.svm/bin:$HOME/.foundry/bin:$PYENV_ROOT/bin:$PYENV_ROOT/shims:/opt/scripts/utils:$PATH"
+ENV PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.svm/bin:$HOME/.foundry/bin:$PYENV_ROOT/bin:$PYENV_ROOT/shims:$HOME/.rbenv/bin:$HOME/.rbenv/shims:/opt/scripts/utils:$PATH"
 # DEV_CONTAINER is what the prompt badge keys off. It is an ENV, not something
 # the wrapper script passes, so it is set for `docker run`, `docker exec`, every
 # tmux pane, and any nested or re-exec'd shell.
@@ -263,7 +263,7 @@ RUN curl -fsSL https://astral.sh/uv/install.sh | sh && uv --version
 # A real interpreter, not just the version manager: the generated tmux conf points
 # @fzf-links-python at $HOME/.pyenv/shims/python3, and pyenv creates shims only
 # once a version exists.
-ARG PYTHON_VERSION=3.13.14
+ARG PYTHON_VERSION=3.14.10
 RUN set -eux; \
     curl -fsSL https://pyenv.run | bash; \
     pyenv install "$PYTHON_VERSION"; \
@@ -311,7 +311,7 @@ RUN set -eux; \
 # configured in lsp.lua but never start, and solhint fails the executable check
 # silently.
 ARG WITH_NODE=1
-ARG NVM_VERSION=v0.40.6
+ARG NVM_VERSION=v0.41.0
 # The ~/.local/bin symlinks are load-bearing, not convenience: the omz nvm plugin
 # is lazy (zstyle ':omz:plugins:nvm' lazy yes), so ~/.nvm/versions/node/*/bin is
 # absent from PATH until you actually run node/npm. Neovim spawns its LSP servers
@@ -362,7 +362,7 @@ RUN set -eux; \
 # --- 18. Ruby (rbenv) + colorls ----------------------------------------------
 # colorls is a gem, and the shell aliases ls/ll/la to it.
 ARG WITH_RUBY=1
-ARG RUBY_VERSION=4.0.2
+ARG RUBY_VERSION=4.0.10
 RUN set -eux; \
     if [ "$WITH_RUBY" = "1" ]; then \
       git clone --depth 1 https://github.com/rbenv/rbenv.git "$HOME/.rbenv"; \
@@ -380,7 +380,7 @@ RUN set -eux; \
 # Off by default: gopls is configured in lsp.lua but Go is not part of the daily
 # audit loop. --build-arg WITH_GO=1 to enable.
 ARG WITH_GO=0
-ARG GO_VERSION=1.25
+ARG GO_VERSION=1.27.4
 RUN set -eux; \
     if [ "$WITH_GO" = "1" ]; then \
       curl -fsSL https://get.govman.dev/install.sh | bash; \
@@ -389,6 +389,25 @@ RUN set -eux; \
       "$HOME/.govman/bin/govman" use "$GO_VERSION"; \
       PATH="$HOME/.govman/bin:$HOME/go/bin:$PATH" go install golang.org/x/tools/gopls@latest; \
     fi
+
+# --- 19b. Rex (server + CLI + xterm-rex terminfo) -----------------------------
+# Placed AFTER every toolchain so a Rex upgrade (or `--refresh`) does not
+# rebuild Python/Rust/Sui/Node/Foundry/Ruby, and BEFORE step 21 so
+# dotfiles/install.sh sees `rex` on PATH and links ~/.config/rex/*.lua.
+# Official apt package from pkgs.superlogical.com installs /usr/bin/rex (server
+# + CLI), system-wide xterm-rex terminfo, and /etc/ssh/ssh_config.d/50-rex.conf
+# without pulling systemd recommends in a container build.
+ARG REX_CHANNEL=preview
+ARG REX_REV=latest
+RUN set -eux; \
+    : "cache-key:${REX_CHANNEL}:${REX_REV}"; \
+    curl -fsSL https://pkgs.superlogical.com/rex/install.sh \
+      | sudo sh -s -- --channel "$REX_CHANNEL"; \
+    sudo rm -rf /var/lib/apt/lists/*; \
+    sudo mkdir -p /usr/local/share/zsh/site-functions; \
+    rex completion zsh | sudo tee /usr/local/share/zsh/site-functions/_rex >/dev/null; \
+    rex version; \
+    infocmp xterm-rex >/dev/null
 
 # Set HERE, not up at the PATH block in step 10: an ENV that early invalidates
 # every toolchain layer below it. Nothing load-bearing reads it — zsh/zshenv
@@ -457,7 +476,11 @@ RUN set -eux; \
 # where a regression fails the BUILD rather than surfacing as "nvim looks weird".
 RUN set -eux; \
     for l in "$HOME/.zshenv" "$HOME/.zshrc" "$HOME/.config/nvim" \
-             "$HOME/.config/zsh/completions"; do \
+             "$HOME/.config/zsh/completions" \
+             "$HOME/.config/git/aliases.gitconfig" \
+             "$HOME/.config/rex/init.lua" \
+             "$HOME/.config/rex/copy-mode.lua" \
+             "$HOME/.config/rex/copy-editor.lua"; do \
       test -L "$l" || { echo "ERROR: $l is not a symlink after install.sh" >&2; exit 1; }; \
       test -e "$l" || { echo "ERROR: $l is a DANGLING symlink" >&2; exit 1; }; \
       printf '%s -> %s\n' "$l" "$(readlink "$l")"; \
@@ -484,7 +507,8 @@ RUN set -eux; \
     uv run --directory /opt/tools/interdotensional interdot link; \
     test -L "$HOME/.oh-my-zsh/custom/themes/theme.zsh-theme"; \
     test -L "$HOME/.config/colorls"; \
-    test -L "$HOME/.tmux.conf"
+    test -L "$HOME/.tmux.conf"; \
+    sh /opt/dotfiles/install.sh --check
 
 # Container-only shell overlay, sourced by /opt/dotfiles/zsh/zshrc after the theme.
 RUN cat > "$HOME/.zshrc.local" <<'ZSHRC_LOCAL'
@@ -587,12 +611,23 @@ RUN set -eux; \
 
 # interdimux's Rust core: up to ~7x faster rendering, and the bash fallback pads
 # by character count, so wide/emoji session names misalign every column.
+# Installed at three paths:
+#   - /usr/local/bin/imux (survives `run_docker.sh live` on macOS, where the
+#     bind-mounted /opt/tools/interdimux holds a host Mach-O binary)
+#   - /opt/tools/interdimux/bin/imux (tmux plugin default)
+#   - /opt/tools/interdimux/rust/target/release/imux -> /usr/local/bin/imux
+#     (Rex integration default, without keeping hundreds of MB of cargo target/)
 RUN set -eux; \
     . "$HOME/.cargo/env"; \
     cargo build --release --locked --manifest-path /opt/tools/interdimux/rust/Cargo.toml; \
     install -Dm755 /opt/tools/interdimux/rust/target/release/imux /opt/tools/interdimux/bin/imux; \
+    sudo install -Dm755 /opt/tools/interdimux/rust/target/release/imux /usr/local/bin/imux; \
     rm -rf /opt/tools/interdimux/rust/target "$HOME/.cargo/registry" "$HOME/.cargo/git"; \
-    /opt/tools/interdimux/bin/imux --version
+    mkdir -p /opt/tools/interdimux/rust/target/release; \
+    ln -sf /usr/local/bin/imux /opt/tools/interdimux/rust/target/release/imux; \
+    /opt/tools/interdimux/bin/imux --version; \
+    /opt/tools/interdimux/rust/target/release/imux --version; \
+    rex config check
 
 # --- 24. Neovim warm-up -------------------------------------------------------
 # Turns first-launch network failures into build failures, and makes the image
@@ -608,14 +643,54 @@ RUN set -eux; \
       test -d "$HOME/.local/share/nvim/lazy/lazy.nvim"; \
     fi
 
-# --- 25. Entrypoint -----------------------------------------------------------
+# --- 25. Entrypoint + Rex server ----------------------------------------------
+# Default Rex TCP port (publish strictly on 127.0.0.1 on the host, e.g.
+# `-p 127.0.0.1:7297:7297`).
+EXPOSE 7297
+
+# Foreground Rex server helper: `docker run -p 127.0.0.1:7297:7297 dev-container rex-server`
+# runs Rex as PID 1 so Ctrl+C / `docker stop` (SIGTERM) saves sessions cleanly
+# into ~/.local/state/rex before exiting.
+RUN sudo tee /usr/local/bin/rex-server >/dev/null <<'REX_SERVER' \
+ && sudo chmod 755 /usr/local/bin/rex-server
+#!/bin/sh
+set -eu
+exec rex server run --extra-listen ":${REX_LISTEN_PORT:-7297}" --allow-anonymous "$@"
+REX_SERVER
+
 # atd is interdimux's job runner for the dashboard's Schedule/Jobs entries; there
 # is no init system in the container, so start it here.
+# When started with an interactive shell (or REX_SERVER_AUTOSTART=1), also bring
+# up the personal Rex server on :${REX_LISTEN_PORT:-7297} so the running
+# container can be added as a remote host in Rex right away (skipped for
+# one-shot commands like `infocmp`, or when REX_AUTOSTART=0).
 RUN sudo tee /usr/local/bin/dev-container-entrypoint >/dev/null <<'ENTRYPOINT' \
  && sudo chmod 755 /usr/local/bin/dev-container-entrypoint
 #!/bin/sh
 if command -v atd >/dev/null 2>&1 && ! pgrep -x atd >/dev/null 2>&1; then
   sudo /usr/sbin/atd 2>/dev/null || true
+fi
+if [ "${SSH_AGENT_FIX_PERMS:-0}" = "1" ] && [ -n "${SSH_AUTH_SOCK:-}" ] \
+   && [ -S "$SSH_AUTH_SOCK" ] && [ ! -w "$SSH_AUTH_SOCK" ]; then
+  sudo chmod 0666 "$SSH_AUTH_SOCK" 2>/dev/null || true
+fi
+case "${1:-}" in
+  rex-server|/usr/local/bin/rex-server|rex|/usr/bin/rex)
+    exec "$@"
+    ;;
+esac
+if [ "${REX_AUTOSTART:-1}" != "0" ] && command -v rex >/dev/null 2>&1; then
+  _start_rex=0
+  if [ "${REX_SERVER_AUTOSTART:-0}" = "1" ]; then
+    _start_rex=1
+  elif [ "$#" -eq 1 ]; then
+    case "$1" in
+      /usr/bin/zsh|zsh|/bin/bash|bash) _start_rex=1 ;;
+    esac
+  fi
+  if [ "$_start_rex" = "1" ]; then
+    rex server start --extra-listen ":${REX_LISTEN_PORT:-7297}" --allow-anonymous >/dev/null 2>&1 || true
+  fi
 fi
 exec "$@"
 ENTRYPOINT
