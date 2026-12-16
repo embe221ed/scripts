@@ -7,7 +7,7 @@
 #   determine_system.sh --print   ->  prints `uname` on stdout, exit 0   <-- USE THIS
 #   determine_system.sh           ->  prints nothing; exit 0=Linux, 1=Darwin,
 #                                     2=Windows-ish, 3=unknown            (legacy;
-#                                     utils/display_mode.sh:67 still uses it)
+#                                     kept for backwards compatibility)
 #   source determine_system.sh    ->  prints `uname`, then EXITS the calling
 #                                     shell. Only ever safe inside `$( … )`;
 #                                     at top level it kills your shell.    (legacy)
